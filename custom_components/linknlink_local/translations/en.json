@@ -1,0 +1,26 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a LinknLink eRemote",
+        "description": "Enter the IP address of the eRemote. Turn **Lock** off for this device in the LinknLink app first; it can take up to a minute to take effect.",
+        "data": { "host": "IP address" }
+      },
+      "reconfigure": {
+        "title": "Change eRemote IP address",
+        "data": { "host": "IP address" }
+      }
+    },
+    "error": {
+      "cannot_connect": "No response from that address. Check the IP and that Home Assistant can reach it.",
+      "device_locked": "The eRemote is locked. Turn Lock off in the LinknLink app, wait a minute, then try again.",
+      "unknown": "Unexpected error, see the logs."
+    },
+    "abort": {
+      "already_configured": "This eRemote is already set up.",
+      "not_supported": "This LinknLink device type is not supported yet.",
+      "reconfigure_successful": "IP address updated.",
+      "wrong_device": "That address belongs to a different device."
+    }
+  }
+}
