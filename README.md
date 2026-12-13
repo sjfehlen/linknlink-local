@@ -3,8 +3,17 @@
 A Home Assistant integration that controls a **LinknLink eRemote / eRemote HA** IR blaster
 directly over your LAN. No LinknLink cloud, no MQTT, and no vendor app after setup.
 
-It gives you a standard `remote` entity, used the same way as HA's Broadlink integration:
-`remote.learn_command`, `remote.send_command` and `remote.delete_command`.
+It gives you:
+
+- **`infrared.<name>_ir_emitter`** on HA's native `infrared` platform, so
+  [HAIR](https://github.com/DAB-LABS/HAIR) and anything else built on that platform can send through
+  the eRemote.
+- **`infrared.<name>_ir_receiver`**, a windowed *capture device* that follows HAIR's
+  [receiver contract](https://github.com/DAB-LABS/HAIR/blob/main/docs/receivers.md), with
+  **`switch.<name>_ir_capture`** to open and close the window. The eRemote can only hear IR while
+  it is in learn mode, so HAIR opens a 30-second window when it needs to listen.
+- **`remote.<name>`**, used the same way as HA's Broadlink integration: `remote.learn_command`,
+  `remote.send_command` and `remote.delete_command`.
 
 This is an independent asyncio implementation of the device's Broadlink-derived local
 protocol. It does not depend on the `linknlink` PyPI package.
@@ -36,7 +45,19 @@ Only IR is supported. RF and the BLE sensor relay are not.
 
 To change the IP later, use **Reconfigure** on the integration entry.
 
-## Usage
+## Using it with HAIR
+
+1. After adding the integration, open HAIR. The eRemote's emitter and receiver are picked up
+   automatically.
+2. **Sending:** pick the *eRemote HA IR emitter* as the emitter for a HAIR device.
+3. **Learning:** on HAIR's Sniffer, press the eRemote's receiver pill to open a capture window,
+   then press buttons on your remote. Each captured button shows up in the Sniffer. The window
+   stays open for 30 seconds, or until you close it.
+
+The eRemote hears one button press at a time and re-arms between presses, so press buttons
+about a second apart.
+
+## Using the remote entity
 
 Learn a button. A notification asks you to press it, and you have 30 seconds:
 

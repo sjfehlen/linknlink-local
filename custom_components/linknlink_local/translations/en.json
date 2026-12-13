@@ -4,11 +4,15 @@
       "user": {
         "title": "Add a LinknLink eRemote",
         "description": "Enter the IP address of the eRemote. Turn **Lock** off for this device in the LinknLink app first; it can take up to a minute to take effect.",
-        "data": { "host": "IP address" }
+        "data": {
+          "host": "IP address"
+        }
       },
       "reconfigure": {
         "title": "Change eRemote IP address",
-        "data": { "host": "IP address" }
+        "data": {
+          "host": "IP address"
+        }
       }
     },
     "error": {
@@ -21,6 +25,21 @@
       "not_supported": "This LinknLink device type is not supported yet.",
       "reconfigure_successful": "IP address updated.",
       "wrong_device": "That address belongs to a different device."
+    }
+  },
+  "entity": {
+    "infrared": {
+      "ir_emitter": {
+        "name": "IR emitter"
+      },
+      "ir_receiver": {
+        "name": "IR receiver"
+      }
+    },
+    "switch": {
+      "ir_capture": {
+        "name": "IR capture"
+      }
     }
   }
 }

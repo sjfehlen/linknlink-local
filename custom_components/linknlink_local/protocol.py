@@ -121,6 +121,45 @@ def encode_code(data: bytes) -> str:
     return base64.b64encode(data).decode()
 
 
+# Broadlink IR timing unit: 269/8192 ms ~= 32.84 us per tick.
+_TICK_US = 32.84
+
+
+def timings_to_code(timings: list[int]) -> bytes:
+    """Encode signed microsecond timings (+pulse / -space) as a Broadlink IR code.
+
+    Same encoding as python-broadlink's pulses_to_data, used by HA's Broadlink
+    infrared emitter.
+    """
+    out = bytearray(4)
+    out[0] = 0x26
+    for t in timings:
+        div, mod = divmod(round(abs(t) / _TICK_US), 256)
+        if div:
+            out += bytes((0, div))
+        out.append(mod)
+    struct.pack_into("<H", out, 2, len(out) - 4)
+    return bytes(out)
+
+
+def code_to_timings(code: bytes) -> list[int]:
+    """Decode a Broadlink IR code to signed microsecond timings (+pulse / -space)."""
+    end = min(4 + struct.unpack_from("<H", code, 2)[0], len(code))
+    out: list[int] = []
+    i = 4
+    while i < end:
+        ticks = code[i]
+        i += 1
+        if ticks == 0:
+            if i + 2 > len(code):
+                raise ValueError("Malformed IR code")
+            ticks = (code[i] << 8) | code[i + 1]
+            i += 2
+        us = int(ticks * _TICK_US)
+        out.append(us if len(out) % 2 == 0 else -us)
+    return out
+
+
 def _hello_packet() -> bytes:
     now = dt.datetime.now().astimezone()
     offset = int(now.utcoffset().total_seconds() // 3600)

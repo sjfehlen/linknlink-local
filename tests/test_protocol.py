@@ -114,3 +114,34 @@ def test_decode_code_accepts_b64_prefix_and_plain():
     b64 = base64.b64encode(IR_CODE).decode()
     assert decode_code("b64:" + b64) == IR_CODE
     assert decode_code(b64) == IR_CODE
+
+
+# --- timings <-> Broadlink code ------------------------------------------------
+
+from llk_protocol import code_to_timings, timings_to_code  # noqa: E402
+
+# Captured from the real eRemote HA on 2026-12-13.
+REAL_CODE = bytes.fromhex(
+    "260068000001258e13111435131113111410141114111336123612361335133514351335"
+    "133513351336131114351311131213121211141113111435131213351335133513351435"
+    "130004b80001254713000c130001244812000c140001234714000c100001254713000d05"
+)
+
+
+def test_timings_to_code_matches_broadlink_encoding():
+    # 9000us pulse -> 274 ticks -> 0x00 0x01 0x12 ; 4500 -> 137 ; 560 -> 17
+    code = timings_to_code([9000, -4500, 560, -560])
+    assert code[0] == 0x26
+    assert code[4:] == bytes([0x00, 0x01, 0x12, 0x89, 0x11, 0x11])
+    assert int.from_bytes(code[2:4], "little") == 6
+
+
+def test_code_to_timings_alternates_sign():
+    t = code_to_timings(REAL_CODE)
+    assert t[0] > 8500 and t[1] < -4000  # NEC-style leader: +9ms -4.5ms
+    assert all((v > 0) == (i % 2 == 0) for i, v in enumerate(t))
+
+
+def test_roundtrip_is_stable():
+    t = code_to_timings(REAL_CODE)
+    assert code_to_timings(timings_to_code(t)) == t

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import functools
 
@@ -41,7 +42,7 @@ async def fake(request, monkeypatch):
     hello = functools.partial(protocol.async_hello, port=port)
     for mod in (config_flow, init_mod):
         monkeypatch.setattr(mod, "ERemoteClient", client_cls)
-    for mod in (config_flow, remote_mod):
+    for mod in (config_flow, init_mod):
         monkeypatch.setattr(mod, "async_hello", hello)
     yield proto
     transport.close()
@@ -220,3 +221,96 @@ async def test_turned_off_remote_does_not_send(hass, fake):
         blocking=True,
     )
     assert fake.sent_codes == []
+
+
+# --- infrared platform (HAIR) ---------------------------------------------------
+
+from homeassistant.components import infrared  # noqa: E402
+from homeassistant.helpers import entity_registry as er  # noqa: E402
+
+from custom_components.linknlink_local.protocol import code_to_timings  # noqa: E402
+
+EMITTER = "infrared.eremote_ha_ir_emitter"
+RECEIVER = "infrared.eremote_ha_ir_receiver"
+SWITCH = "switch.eremote_ha_ir_capture"
+
+
+class _Cmd(infrared.InfraredCommand):
+    def __init__(self, timings):
+        super().__init__(modulation=38000)
+        self._t = timings
+
+    def get_raw_timings(self):
+        return self._t
+
+
+async def test_infrared_entities_created(hass, fake):
+    await _setup(hass)
+    assert EMITTER in infrared.async_get_emitters(hass)
+    assert RECEIVER in infrared.async_get_receivers(hass)
+    attrs = hass.states.get(RECEIVER).attributes
+    assert attrs["capturing"] is False
+    assert attrs["capture_switch"] == SWITCH
+    assert attrs["capture_mode"] == "multiple"
+    assert hass.states.get(SWITCH).state == "off"
+
+
+async def test_emitter_sends_timings(hass, fake):
+    await _setup(hass)
+    timings = [9000, -4500, 560, -560, 560]
+    await infrared.async_send_command(hass, EMITTER, _Cmd(timings))
+    assert len(fake.sent_codes) == 1
+    assert code_to_timings(fake.sent_codes[0])[0] == pytest.approx(9000, abs=33)
+
+
+@pytest.mark.parametrize(
+    "fake", [{"captured_code": IR_CODE + bytes(4), "capture_after": 1}], indirect=True
+)
+async def test_capture_window_delivers_signal(hass, fake, monkeypatch):
+    monkeypatch.setattr(
+        protocol.ERemoteClient,
+        "async_learn",
+        functools.partialmethod(protocol.ERemoteClient.async_learn, poll_interval=0.05),
+    )
+    await _setup(hass)
+    received = []
+    hass.data[infrared.DATA_COMPONENT].get_entity(RECEIVER).async_subscribe_received_signal(
+        received.append
+    )
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SWITCH}, blocking=True)
+    assert hass.states.get(SWITCH).state == "on"
+    attrs = hass.states.get(RECEIVER).attributes
+    assert attrs["capturing"] is True and attrs["window_ends_at"]
+
+    for _ in range(100):
+        if received:
+            break
+        await asyncio.sleep(0.05)
+    assert received and received[0].timings == code_to_timings(IR_CODE)
+
+    await hass.services.async_call("switch", "turn_off", {"entity_id": SWITCH}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(SWITCH).state == "off"
+    assert hass.states.get(RECEIVER).attributes["capturing"] is False
+
+
+async def test_remote_learn_refused_while_capturing(hass, fake):
+    await _setup(hass)
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SWITCH}, blocking=True)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "remote", "learn_command",
+            {"entity_id": ENTITY, "device": "tv", "command": "power"}, blocking=True,
+        )
+    await hass.services.async_call("switch", "turn_off", {"entity_id": SWITCH}, blocking=True)
+
+
+async def test_unavailable_when_device_stops_answering(hass, fake, monkeypatch):
+    entry = await _setup(hass)
+    entry.runtime_data.set_available(False)
+    await hass.async_block_till_done()
+    for eid in (ENTITY, EMITTER, RECEIVER, SWITCH):
+        assert hass.states.get(eid).state == "unavailable", eid
+    entry.runtime_data.set_available(True)
+    await hass.async_block_till_done()
+    assert hass.states.get(RECEIVER).attributes["capturing"] is False
