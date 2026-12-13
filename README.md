@@ -101,7 +101,7 @@ Turning the remote entity **off** makes it ignore `send_command`, for example wh
 ## Development
 
 ```bash
-pip install pytest-homeassistant-custom-component
+pip install -r requirements_test.txt
 pytest
 ```
 
